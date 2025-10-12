@@ -1,5 +1,6 @@
 ﻿//
 // Copyright (c) 2025 Charles Donohue
+// This code is licensed under MIT license (see LICENSE file for details)
 //
 
 using Microsoft.Identity.Client;
