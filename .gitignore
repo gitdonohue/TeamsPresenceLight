@@ -56,3 +56,8 @@ WindowsApp/.vs
 *.log
 *.inx
 mcc-manifest*
+Firmware/.generated_files
+Firmware/build
+Firmware/dist
+Firmware/mcc_generated_files
+Firmware/nbproject/private

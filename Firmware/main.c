@@ -1,4 +1,7 @@
-// (c)2025 Charles Donohue
+//
+// Copyright (c) 2025 Charles Donohue
+// This code is licensed under MIT license (see LICENSE file for details)
+//
 
 #include "mcc_generated_files/system/system.h"
 
@@ -151,8 +154,6 @@ void SetServoPos(uint16_t v)
 
 void SystickCallback(void)
 {
-    //IO_PA5_Toggle(); // 2KHz square wave
-    
     UpdateRecvTimer();
     
     if(servo_command_counter) { --servo_command_counter; }
