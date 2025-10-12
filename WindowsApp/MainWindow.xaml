@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<winex:WindowEx xmlns:winex="using:WinUIEx" Width="375" Height="800" IsMaximizable="False"
+    x:Class="PresenceLightApp.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:PresenceLightApp"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="PresenceLightApp">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="BaseAlt"/>
+    </Window.SystemBackdrop>
+
+    <Grid>
+        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+
+            <Button Name="SettingsButton" Content="Settings" Margin="0,10,0,10"/>
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock  Text="Current Teams Availability:" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                <TextBlock Name="StatusText" Text="Status: Unknown" HorizontalAlignment="Center"/>                
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock  Text="Change Preset settings:" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                <ToggleSwitch Name="ChangeSettingsSwitch"/>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal">
+                <TextBlock  Text="Teams Availability preset:" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                <DropDownButton Name="AvailabilityDropdown"/>
+            </StackPanel>
+
+            <TextBlock  Text="Servo motor position:" Margin="0,10,0,10"/>
+            <Slider Name="ServoSlider" AutomationProperties.Name="Servo Position" Width="300" Value="50"/>
+
+            <TextBlock  Text="Light Color:" Margin="0,10,0,10"/>
+            <ColorPicker
+                Name="ColorPickerControl"
+                ColorSpectrumShape="Ring"
+                IsMoreButtonVisible="False"
+                IsColorSliderVisible="True"
+                IsColorChannelTextInputVisible="True"
+                IsHexInputVisible="True"
+                IsAlphaEnabled="False"
+                IsAlphaSliderVisible="True"
+                IsAlphaTextInputVisible="True" 
+                Color="#808080"/>
+
+        </StackPanel>
+    </Grid>
+    
+</winex:WindowEx>

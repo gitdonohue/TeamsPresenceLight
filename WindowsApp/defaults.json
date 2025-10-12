@@ -1,0 +1,61 @@
+{
+    "DeviceSettings":
+    {
+        "Available":
+        {
+            "Red": 0,
+            "Green": 0.50,
+            "Blue": 0,
+            "Servo": 0.25
+        },
+        "Busy":
+        {
+            "Red": 0.50,
+            "Green": 0,
+            "Blue": 0,
+            "Servo": 0.75
+        },
+        "DoNotDisturb":
+        {
+            "Red": 0.50,
+            "Green": 0,
+            "Blue": 0,
+            "Servo": 0.75
+        },
+        "BeRightBack":
+        {
+            "Red": 0.50,
+            "Green": 0.50,
+            "Blue": 0,
+            "Servo": 0.5
+        },
+        "ApperAway":
+        {
+            "Red": 0.50,
+            "Green": 0.50,
+            "Blue": 0,
+            "Servo": 0.5
+        },
+        "Away":
+        {
+            "Red": 0.50,
+            "Green": 0.50,
+            "Blue": 0,
+            "Servo": 0.5
+        },
+        "Offline":
+        {
+            "Red": 0.50,
+            "Green": 0,
+            "Blue": 0,
+            "Servo": 0.75
+        },
+        "Unknown":
+        {
+            "Red": 0,
+            "Green": 0,
+            "Blue": 0.25,
+            "Servo": 0.5
+        }
+    }
+}
