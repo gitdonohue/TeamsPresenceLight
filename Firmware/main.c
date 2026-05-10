@@ -15,6 +15,9 @@
 #define SERVO_PERIOD_MS 50
 #define SERVO_COMMAND_DURATION_MS 1200
 
+#define TEMP_REPORT_PERIOD_MS 500
+#define TEMP_REPORT_CLEAR 0
+
 void SystickCallback(void);
 void handleRecv(uint8_t data);
 
@@ -24,6 +27,8 @@ void SetLED3(uint16_t v) { TCA0_Compare2BufferSet(v); }
 void EnableLeds(bool b) { if (b) LEDS_OE_SetHigh(); else LEDS_OE_SetLow(); }
 
 void SetServoPos(uint16_t v);
+
+uint16_t  temperature_report_val; // Note: TEMP_REPORT_CLEAR (0) means not set
 
 /*
     Main application
@@ -69,6 +74,14 @@ int main(void)
                 if (cdcStatus == CDC_SUCCESS)
                 {
                     handleRecv(cdcData);
+                    //USB_CDCWrite('.');
+                }
+                
+                if (temperature_report_val != TEMP_REPORT_CLEAR)
+                {
+                    USB_CDCWrite(temperature_report_val>>8);
+                    USB_CDCWrite(temperature_report_val);
+                    temperature_report_val = TEMP_REPORT_CLEAR;
                 }
             }
             USB_CDCVirtualSerialPortHandler();
@@ -152,6 +165,8 @@ void SetServoPos(uint16_t v)
     sei();
 }
 
+uint16_t temp_report_counter;
+
 void SystickCallback(void)
 {
     UpdateRecvTimer();
@@ -170,5 +185,23 @@ void SystickCallback(void)
             TCB1_CounterSet(0);
             TCB1_Start();            
         }
+    }
+    
+    if (++temp_report_counter >= TEMP_REPORT_PERIOD_MS)
+    {
+        temp_report_counter = 0;
+        
+        ADC0_ConversionStart();
+        while (!ADC0_IsConversionDone()) {}
+        adc_result_t adc_reading = ADC0_ConversionResultGet();        
+        
+        #define SCALING_FACTOR 1024 // Used to get a whole number in the signature row
+        const uint16_t sigrow_offset = SIGROW.TEMPSENSE1; // Read unsigned offset from signature row
+        const uint16_t sigrow_slope = SIGROW.TEMPSENSE0; // Read unsigned gain/slope from signature row
+        uint32_t temp = sigrow_offset - adc_reading;
+        temp *= sigrow_slope; // Result will overflow 16-bit variable
+        temp += SCALING_FACTOR / 2; // Ensure correct rounding on division below
+        temp /= SCALING_FACTOR; // Round off to nearest degree in kelvin
+        temperature_report_val = temp - 273;
     }
 }

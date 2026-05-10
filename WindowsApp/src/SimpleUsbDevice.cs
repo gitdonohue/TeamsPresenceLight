@@ -33,6 +33,20 @@ public class SimpleUsbDevice : IDisposable
         SerialPort.Handshake = Handshake.XOnXOff;
         SerialPort.DtrEnable = true;
         SerialPort.WriteTimeout = 50;
+
+        SerialPort.DataReceived += SerialPort_DataReceived;
+    }
+
+    private void SerialPort_DataReceived(object sender, SerialDataReceivedEventArgs e)
+    {
+        int bytesToRead = SerialPort.BytesToRead;
+        if (bytesToRead > 0)
+        {
+            byte[] buffer = new byte[bytesToRead];
+            SerialPort.Read(buffer, 0, bytesToRead);
+            string hexString = BitConverter.ToString(buffer).Replace("-", " ");
+            System.Diagnostics.Debug.WriteLine($"Received data (hex): {hexString}");
+        }
     }
 
     public void Dispose()
