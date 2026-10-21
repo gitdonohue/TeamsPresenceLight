@@ -28,7 +28,10 @@ public class SimpleUsbDevice : IDisposable
 
     public SimpleUsbDevice(string port)
     {
-        SerialPort.PortName = port;
+        if (!string.IsNullOrWhiteSpace(port))
+        {
+            SerialPort.PortName = port;
+        }
         SerialPort.BaudRate = 115200;
         SerialPort.Handshake = Handshake.XOnXOff;
         SerialPort.DtrEnable = true;
