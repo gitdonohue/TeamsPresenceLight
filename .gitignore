@@ -61,3 +61,8 @@ Firmware/build
 Firmware/dist
 Firmware/mcc_generated_files
 Firmware/nbproject/private
+.vs
+
+# MSIX / Store package output
+AppPackages/
+BundleArtifacts/

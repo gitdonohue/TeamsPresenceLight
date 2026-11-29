@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "PresenceLightApp (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "PresenceLightApp (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

@@ -4,21 +4,25 @@
 //
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
+using PresenceLightApp.Services;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
 using System;
-using Windows.ApplicationModel;
 
 namespace PresenceLightApp;
 
 public sealed partial class MainWindow : WinUIEx.WindowEx
 {
-    CancellationTokenSource Cts = new();
+    readonly CancellationTokenSource Cts = new();
+    readonly TrayIconService _trayIcon;
+    bool isMonitoring;
+    bool isShuttingDown;
     MsGraph.TeamsPresenceMonitor TeamsPresenceMonitor { get; init; }
     SimpleUsbDevice.SimpleUsbDevice UsbLightDevice { get; init; }
 
@@ -28,16 +32,43 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
         public string TeamsTenantId { get; set; } = "";
         public string TeamsClientId { get; set; } = "";
         public string ComPort { get; set; } = "";
+        public bool StartMinimizedToTray { get; set; } = false;
+        public bool MinimizeToTrayOnClose { get; set; } = true;
     }
     Settings StoredSettings { get; set; } = new();
-    string SettingsFilePath => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppDomain.CurrentDomain.FriendlyName, "Settings.json");
+    static string SettingsFilePath => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppDomain.CurrentDomain.FriendlyName, "Settings.json");
     string DefaultSettingsFilePath => System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "defaults.json");
 
     MsGraph.AvailabilityStatus SelectedAvailabilityStatus { get; set; } = MsGraph.AvailabilityStatus.Unknown;
 
-    public MainWindow()
+    internal static bool ReadStartMinimizedToTray()
+    {
+        if (!System.IO.File.Exists(SettingsFilePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string jsonText = System.IO.File.ReadAllText(SettingsFilePath);
+            var settings = System.Text.Json.JsonSerializer.Deserialize<Settings>(jsonText);
+            return settings?.StartMinimizedToTray == true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public MainWindow(bool startHidden = false)
     {
         InitializeComponent();
+
+        var appIconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        if (System.IO.File.Exists(appIconPath))
+        {
+            AppWindow.SetIcon(appIconPath);
+        }
 
         // Load settings file
         bool loadedSettings = false;
@@ -164,43 +195,135 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
                 comPortSelectionflyout.Items.Add(item);
             }
 
-            var autoStartSwitch = new ToggleSwitch() { Header = "Auto start with Windows:" };
-            try
+            var startMinimizedSwitch = new ToggleSwitch()
             {
-                StartupTask startupTask = await StartupTask.GetAsync(AppInfo.Current.DisplayInfo.DisplayName);
-                autoStartSwitch.IsOn = startupTask.State == StartupTaskState.Enabled;
-            }
-            catch (Exception)
+                Header = "Start minimized to tray:",
+                IsOn = StoredSettings.StartMinimizedToTray
+            };
+            var minimizeOnCloseSwitch = new ToggleSwitch()
             {
-                autoStartSwitch.IsOn = false; // Default to off if there's an error
-            }
+                Header = "Minimize to tray on close:",
+                IsOn = StoredSettings.MinimizeToTrayOnClose
+            };
 
-            var stackpanel = new StackPanel();
+            var startupStatus = await StartupTaskService.GetStatusAsync();
+            var autoStartSwitch = new ToggleSwitch()
+            {
+                Header = "Launch at Windows sign-in:",
+                IsOn = startupStatus.IsEnabled,
+                IsEnabled = startupStatus.IsSupported
+            };
+
+            var stackpanel = new StackPanel() { Spacing = 8 };
             stackpanel.Children.Add(textBoxClientId);
             stackpanel.Children.Add(textBoxTenantId);
             stackpanel.Children.Add(comportHeader);
             stackpanel.Children.Add(comportDropdown);
+            stackpanel.Children.Add(startMinimizedSwitch);
+            stackpanel.Children.Add(minimizeOnCloseSwitch);
             stackpanel.Children.Add(autoStartSwitch);
+            if (!startupStatus.IsSupported && !string.IsNullOrWhiteSpace(startupStatus.StatusNote))
+            {
+                stackpanel.Children.Add(new TextBlock()
+                {
+                    Text = startupStatus.StatusNote,
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.7
+                });
+            }
             dialog.Content = new Page() { Content = stackpanel };
-            
+
             await dialog.ShowAsync();
 
             StoredSettings.TeamsClientId = textBoxClientId.Text;
             StoredSettings.TeamsTenantId = textBoxTenantId.Text;
+            StoredSettings.StartMinimizedToTray = startMinimizedSwitch.IsOn;
+            StoredSettings.MinimizeToTrayOnClose = minimizeOnCloseSwitch.IsOn;
             TeamsPresenceMonitor.SetId(StoredSettings.TeamsClientId, StoredSettings.TeamsTenantId);
             UsbLightDevice.SetComPort(StoredSettings.ComPort);
             StoredSettingsChanged();
 
-            await SetStartWithWindows(autoStartSwitch.IsOn);
+            if (startupStatus.IsSupported && autoStartSwitch.IsOn != startupStatus.IsEnabled)
+            {
+                await StartupTaskService.SetEnabledAsync(autoStartSwitch.IsOn);
+            }
         };
 
-        Activated += (_, _) => 
+        _trayIcon = new TrayIconService();
+        _trayIcon.OpenRequested += (_, _) => DispatcherQueue.TryEnqueue(ShowWindow);
+        _trayIcon.ExitRequested += (_, _) => DispatcherQueue.TryEnqueue(ExitApplication);
+
+        AppWindow.Closing += (_, args) =>
         {
-            // Start presence monitoring
-            _ = Task.Run(async () => await TeamsPresenceMonitor.Run(Cts.Token));
+            if (!isShuttingDown && StoredSettings.MinimizeToTrayOnClose)
+            {
+                args.Cancel = true;
+                HideToTray();
+                return;
+            }
+
+            if (!isShuttingDown)
+            {
+                args.Cancel = true;
+                ExitApplication();
+            }
         };
 
-        Closed += (_, _) => Cts.Cancel();
+        StartMonitoring();
+
+        if (startHidden)
+        {
+            HideToTray();
+        }
+    }
+
+    internal void StartMonitoring()
+    {
+        if (isMonitoring)
+        {
+            return;
+        }
+
+        isMonitoring = true;
+        _ = Task.Run(async () => await TeamsPresenceMonitor.Run(Cts.Token));
+    }
+
+    public void ShowWindow()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter presenter &&
+            presenter.State == OverlappedPresenterState.Minimized)
+        {
+            presenter.Restore();
+        }
+
+        AppWindow.Show();
+        Activate();
+    }
+
+    internal void HideToTray()
+    {
+        AppWindow.Hide();
+    }
+
+    private void ExitApplication()
+    {
+        if (isShuttingDown)
+        {
+            return;
+        }
+
+        isShuttingDown = true;
+        try
+        {
+            Cts.Cancel();
+            UsbLightDevice.Dispose();
+        }
+        finally
+        {
+            _trayIcon.Dispose();
+            Close();
+            Application.Current.Exit();
+        }
     }
 
     private void SetEditMode(bool v)
@@ -240,65 +363,43 @@ public sealed partial class MainWindow : WinUIEx.WindowEx
     }
 
 	private void TeamsPresenceMonitor_OnChange(MsGraph.Availability obj)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            string txt = $"{obj.activity} - {obj.availability}";
-            StatusText.Text = txt;
+	{
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			string txt = $"{obj.activity} - {obj.availability}";
+			StatusText.Text = txt;
+			_trayIcon.UpdateTooltip($"Teams Presence Light — {txt}");
 
-            if (!ChangeSettingsSwitch.IsOn)
-            {
-                SetSelectedAvailabilityStatus(obj.availability);
-                UsbLightDevice.SendCommand(StoredSettings.DeviceSettings[SelectedAvailabilityStatus]);
-            }
-        });
-    }
+			if (!ChangeSettingsSwitch.IsOn)
+			{
+				SetSelectedAvailabilityStatus(obj.availability);
+				UsbLightDevice.SendCommand(StoredSettings.DeviceSettings[SelectedAvailabilityStatus]);
+			}
+		});
+	}
 
-    private void ColorPickerControl_ColorChanged(ColorPicker sender, ColorChangedEventArgs args)
-    {
-        if (sender is ColorPicker colorPicker)
-        {
-            var color = colorPicker.Color;
-            double r = color.R / 255.0;
-            double g = color.G / 255.0;
-            double b = color.B / 255.0;
+	private void ColorPickerControl_ColorChanged(ColorPicker sender, ColorChangedEventArgs args)
+	{
+		if (sender is ColorPicker colorPicker)
+		{
+			var color = colorPicker.Color;
+			double r = color.R / 255.0;
+			double g = color.G / 255.0;
+			double b = color.B / 255.0;
 
-            StoredSettings.DeviceSettings[SelectedAvailabilityStatus] = StoredSettings.DeviceSettings[SelectedAvailabilityStatus] with { Red = r, Green = g, Blue = b };
-            StoredSettingsChanged();
-        }
-    }
+			StoredSettings.DeviceSettings[SelectedAvailabilityStatus] = StoredSettings.DeviceSettings[SelectedAvailabilityStatus] with { Red = r, Green = g, Blue = b };
+			StoredSettingsChanged();
+		}
+	}
 
-    private void ServoSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (sender is Slider slider)
-        {
-            double x = slider.Value / 100.0;
+	private void ServoSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+	{
+		if (sender is Slider slider)
+		{
+			double x = slider.Value / 100.0;
 
-            StoredSettings.DeviceSettings[SelectedAvailabilityStatus] = StoredSettings.DeviceSettings[SelectedAvailabilityStatus] with { Servo = x };
-            StoredSettingsChanged();
-        }
-    }
-
-    async Task SetStartWithWindows(bool doStartWithWindows)
-    {              
-        try
-        {
-            StartupTask startupTask = await StartupTask.GetAsync(AppInfo.Current.DisplayInfo.DisplayName);
-            if (doStartWithWindows)
-            {
-                if (startupTask.State == StartupTaskState.Disabled)
-                {
-                    await startupTask.RequestEnableAsync();
-                }
-            }
-            else if (startupTask.State == StartupTaskState.Enabled)
-            {
-                startupTask.Disable();
-            }
-        }
-        catch (Exception)
-        {
-            // Do nothing
-        }
-    }
+			StoredSettings.DeviceSettings[SelectedAvailabilityStatus] = StoredSettings.DeviceSettings[SelectedAvailabilityStatus] with { Servo = x };
+			StoredSettingsChanged();
+		}
+	}
 }

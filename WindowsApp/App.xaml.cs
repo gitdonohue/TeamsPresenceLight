@@ -3,35 +3,46 @@
 // This code is licensed under MIT license (see LICENSE file for details)
 //
 
-using Microsoft.UI;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using System;
 
 namespace PresenceLightApp;
 
 public partial class App : Application
 {
-    private Window? _window;
+    private MainWindow? _window;
 
     public App()
     {
         InitializeComponent();
     }
 
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
-
-        // Start minimized if launched via startup task
-        if (Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind is ExtendedActivationKind.StartupTask)
+        var currentInstance = AppInstance.GetCurrent();
+        var mainInstance = AppInstance.FindOrRegisterForKey("TeamsPresenceLight-MainInstance");
+        if (!mainInstance.IsCurrent)
         {
-            AppWindow appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(WinRT.Interop.WindowNative.GetWindowHandle(_window)));
-            if (appWindow.Presenter is OverlappedPresenter presenter)
-            {
-                presenter.Minimize();
-            }
+            await mainInstance.RedirectActivationToAsync(currentInstance.GetActivatedEventArgs());
+            Exit();
+            return;
         }
+
+        mainInstance.Activated += OnMainInstanceActivated;
+
+        var launchedByStartupTask = currentInstance.GetActivatedEventArgs().Kind == ExtendedActivationKind.StartupTask;
+        var startHidden = launchedByStartupTask || MainWindow.ReadStartMinimizedToTray();
+
+        _window = new MainWindow(startHidden);
+        if (!startHidden)
+        {
+            _window.ShowWindow();
+        }
+    }
+
+    private void OnMainInstanceActivated(object? sender, AppActivationArguments e)
+    {
+        _window?.DispatcherQueue.TryEnqueue(() => _window?.ShowWindow());
     }
 }
